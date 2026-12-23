@@ -63,6 +63,16 @@ def guard_verified_attendance(doc, method=None):
     if doc.status == "Absent" and (doc.in_time or doc.out_time):
         frappe.throw(frappe._("An absence has check-in/out evidence. Review before submitting."))
     required_from, required_through = required_coverage(day, shift)
+    if doc.status in ("Present", "Half Day"):
+        actual_in = get_datetime(doc.in_time)
+        actual_out = get_datetime(doc.out_time)
+        if not required_from <= actual_in < actual_out <= required_through:
+            frappe.throw(
+                frappe._(
+                    "IN/OUT is outside the configured shift check-in/check-out window. "
+                    "Review the assigned shift or overtime before submitting."
+                )
+            )
     verified_from = shift.get("custom_verified_checkin_from")
     verified_through = shift.get("custom_verified_checkin_through")
     if (

@@ -59,6 +59,38 @@ class TestBiometricGuard(TestCase):
         self.doc.update(status="Present", in_time="2026-01-02 08:00:00", out_time="2026-01-02 16:00:00")
         guard_verified_attendance(self.doc)
 
+    def test_next_day_pair_blocks_day_shift(self):
+        self.shift.custom_verified_checkin_through = "2026-01-03 17:00:00"
+        self.doc.update(status="Present", in_time="2026-01-03 08:00:00", out_time="2026-01-03 16:00:00")
+        with self.assertRaises(ValueError):
+            guard_verified_attendance(self.doc)
+
+    def test_early_arrival_outside_window_blocks(self):
+        self.doc.update(status="Present", in_time="2026-01-02 05:00:00", out_time="2026-01-02 16:00:00")
+        with self.assertRaises(ValueError):
+            guard_verified_attendance(self.doc)
+
+    def test_late_exit_outside_window_blocks(self):
+        self.shift.custom_verified_checkin_through = "2026-01-02 21:00:00"
+        self.doc.update(status="Present", in_time="2026-01-02 08:00:00", out_time="2026-01-02 20:00:00")
+        with self.assertRaises(ValueError):
+            guard_verified_attendance(self.doc)
+
+    def test_exact_window_boundaries_pass(self):
+        self.doc.update(status="Present", in_time="2026-01-02 07:30:00", out_time="2026-01-02 16:30:00")
+        guard_verified_attendance(self.doc)
+
+    def test_overnight_pair_passes(self):
+        self.shift.start_time, self.shift.end_time = "22:00:00", "06:00:00"
+        self.shift.custom_verified_checkin_through = "2026-01-03 06:30:00"
+        self.doc.update(status="Present", in_time="2026-01-02 22:00:00", out_time="2026-01-03 06:00:00")
+        guard_verified_attendance(self.doc)
+
+    def test_half_day_outside_window_blocks(self):
+        self.doc.update(status="Half Day", in_time="2026-01-02 05:00:00", out_time="2026-01-02 12:00:00")
+        with self.assertRaises(ValueError):
+            guard_verified_attendance(self.doc)
+
     def test_absence_with_punch_blocks(self):
         self.doc.in_time = "2026-01-02 08:00:00"
         with self.assertRaises(ValueError):
