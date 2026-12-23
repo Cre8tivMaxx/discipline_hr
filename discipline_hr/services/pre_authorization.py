@@ -19,6 +19,7 @@ from frappe.utils import cint, today
 from discipline_hr.discipline_hr.doctype.employee_grace_ledger.employee_grace_ledger import (
     EmployeeGraceLedger,
 )
+from discipline_hr.services.biometric_guard import strict_enabled
 from discipline_hr.services.utils import _log, count_prior_violations
 
 
@@ -64,6 +65,8 @@ def apply_pre_authorization_and_penalty(doc, method=None):
         ctx = _context_from_attendance(doc)
         _create_grace_ledger(ctx)
     except Exception:
+        if strict_enabled():
+            raise  # Abort the transaction; never commit consumed approvals without their result.
         _log(
             "exception",
             "pre_authorization_pipeline_failed",
@@ -172,6 +175,8 @@ def _build_penalty(
         _log("info", "duplicate_discipline_penalty", attendance=attendance, employee=employee)
         return None
 
+    if strict_enabled(config) and not policy:
+        frappe.throw(frappe._("Configure an attendance penalty policy before processing."))
     penalty = frappe.new_doc("Discipline Penalty")
     penalty.employee = employee
     penalty.attendance = attendance
@@ -203,6 +208,8 @@ def _create_surplus_penalty(attendance_doc, surplus_minutes: int, pre_authorizat
         shift_doc.get("custom_pre_authorization_surplus_policy") or config.pre_authorization_surplus_policy
     )
     if not surplus_policy:
+        if strict_enabled(config):
+            frappe.throw(frappe._("Configure a pre-authorization surplus policy before processing."))
         _log(
             "warning",
             "no_surplus_policy_configured",
@@ -302,6 +309,8 @@ def _create_grace_ledger(ctx: _AttendanceContext):
     try:
         ledger.insert(ignore_permissions=True)
     except Exception:
+        if strict_enabled():
+            raise
         _log(
             "exception",
             "grace_ledger_creation_failed",
@@ -350,6 +359,8 @@ def insert_attendance_penalty(doc: EmployeeGraceLedger, ctx: _AttendanceContext)
             )
         frappe.db.set_value("Employee Grace Ledger", doc.name, "error_log", None, update_modified=False)
     except Exception:
+        if strict_enabled():
+            raise
         _log(
             "exception",
             "discipline_penalty_creation_failed",

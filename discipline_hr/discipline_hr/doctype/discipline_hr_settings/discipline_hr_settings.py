@@ -30,6 +30,8 @@ class DisciplineHRSettings(Document):
 
     def validate(self):
         self.validate_pre_authorization_surplus_policy()
+        if self.get("require_verified_biometric_source") and not self.get("biometric_start_date"):
+            frappe.throw(_("A biometric activation date is required."))
 
     def validate_pre_authorization_surplus_policy(self):
         if not self.pre_authorization_surplus_policy:
