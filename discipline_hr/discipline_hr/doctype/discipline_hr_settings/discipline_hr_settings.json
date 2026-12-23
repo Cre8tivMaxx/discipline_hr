@@ -22,7 +22,10 @@
   "section_break_automation",
   "auto_process_attendance_penalty",
   "column_break_automation",
-  "auto_submit_additional_salary"
+  "auto_submit_additional_salary",
+  "section_break_biometric_verification",
+  "require_verified_biometric_source",
+  "biometric_start_date"
  ],
  "fields": [
   {
@@ -139,6 +142,26 @@
    "fieldname": "auto_submit_additional_salary",
    "fieldtype": "Check",
    "label": "Auto-Submit Additional Salary"
+  },
+  {
+   "fieldname": "section_break_biometric_verification",
+   "fieldtype": "Section Break",
+   "label": "Prospective Biometric Verification"
+  },
+  {
+   "fieldname": "require_verified_biometric_source",
+   "fieldtype": "Check",
+   "label": "Require Verified Biometric Source",
+   "default": "0",
+   "description": "Opt-in. Block attendance when the shift source coverage is not verified. Enable only after staging validation."
+  },
+  {
+   "fieldname": "biometric_start_date",
+   "fieldtype": "Date",
+   "label": "Biometric Activation Date",
+   "depends_on": "eval:doc.require_verified_biometric_source",
+   "mandatory_depends_on": "eval:doc.require_verified_biometric_source",
+   "description": "Prospective start only; does not reset or delete earlier records."
   }
  ],
  "grid_page_length": 50,

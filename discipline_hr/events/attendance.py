@@ -11,6 +11,7 @@ from hrms.hr.doctype.shift_assignment.shift_assignment import (
     get_actual_start_end_datetime_of_shift,
 )
 
+from discipline_hr.services.biometric_guard import guard_verified_attendance, strict_enabled
 from discipline_hr.services.grace import get_grace_minutes
 from discipline_hr.services.pre_authorization import apply_pre_authorization_and_penalty
 from discipline_hr.services.utils import _log, count_prior_violations
@@ -34,6 +35,8 @@ def calculate_attendance_penalty_minutes(doc, method=None):
 
     shift_details = get_actual_start_end_datetime_of_shift(doc.employee, get_datetime(doc.in_time))
     if not shift_details:
+        if strict_enabled():
+            frappe.throw(frappe._("Assigned shift could not be resolved from the IN time."))
         _log("error", "shift_details_missing", employee=doc.employee, date=str(doc.attendance_date))
         return
 
@@ -84,9 +87,21 @@ def calculate_attendance_penalty_minutes(doc, method=None):
 def retry_attendance_pipeline(attendance_name: str) -> None:
     """Re-run the pre-authorization / penalty pipeline for an Attendance."""
     doc = frappe.get_doc("Attendance", attendance_name)
+    doc.check_permission("write")
+    if doc.docstatus != 1 or not doc.custom_error_log:
+        frappe.throw(frappe._("Only submitted Attendance with a recorded pipeline error may be retried."))
+    guard_verified_attendance(doc)
+    for doctype, filters in (
+        ("Employee Grace Ledger", {"attendance": doc.name}),
+        ("Discipline Penalty", {"attendance": doc.name, "docstatus": ("!=", 2)}),
+        ("Attendance Pre-Authorization", {"attendance": doc.name, "status": "Consumed"}),
+    ):
+        if frappe.db.exists(doctype, filters):
+            frappe.throw(frappe._("Existing discipline records require reconciliation, not an attendance retry."))
     if not doc.custom_penalty_minutes:
         frappe.throw(frappe._("This attendance has no penalty minutes - nothing to retry."))
     frappe.db.set_value("Attendance", attendance_name, "custom_error_log", None, update_modified=False)
+    doc.custom_error_log = None
     apply_pre_authorization_and_penalty(doc)
 
 
@@ -95,6 +110,7 @@ def create_absence_penalty(doc, method=None):
     if doc.status != "Absent":
         return
 
+    guard_verified_attendance(doc)
     _log("info", "creating_absence_penalty", attendance=doc.name, employee=doc.employee)
     shift_doc = frappe.get_cached_doc("Shift Type", doc.shift)
     config = frappe.get_cached_doc("Discipline HR Settings")

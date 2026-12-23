@@ -143,6 +143,7 @@ after_install = "discipline_hr.install.after_install"
 doc_events = {
     "Attendance": {
         "before_submit": [
+            "discipline_hr.services.biometric_guard.guard_verified_attendance",
             "discipline_hr.events.attendance.calculate_attendance_penalty_minutes",
             "discipline_hr.events.attendance.apply_pre_authorization_and_penalty",
         ],
@@ -154,11 +155,13 @@ doc_events = {
             "discipline_hr.events.salary_slip.guard_errored_discipline_penalties",
             "discipline_hr.events.salary_slip.guard_errored_attendances",
             "discipline_hr.events.salary_slip.guard_errored_grace_ledgers",
+            "discipline_hr.events.salary_slip.guard_pending_discipline_penalties",
         ],
         "before_submit": [
             "discipline_hr.events.salary_slip.guard_errored_discipline_penalties",
             "discipline_hr.events.salary_slip.guard_errored_attendances",
             "discipline_hr.events.salary_slip.guard_errored_grace_ledgers",
+            "discipline_hr.events.salary_slip.guard_pending_discipline_penalties",
         ],
     },
 }

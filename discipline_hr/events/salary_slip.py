@@ -1,5 +1,7 @@
 import frappe
-from frappe.utils import get_link_to_form
+from frappe.utils import get_link_to_form, getdate
+
+from discipline_hr.services.biometric_guard import strict_enabled
 
 
 def _find_errored(doctype, date_field, error_field, employee, start_date, end_date):
@@ -81,3 +83,45 @@ def guard_errored_grace_ledgers(doc, method=None):
     )
     if names:
         _emit_guard_message(method, "Employee Grace Ledger", names, doc.start_date, doc.end_date)
+
+
+def guard_pending_discipline_penalties(doc, method=None):
+    config = frappe.get_cached_doc("Discipline HR Settings")
+    if not strict_enabled(config):
+        return
+    activation = config.get("biometric_start_date")
+    if not activation:
+        frappe.throw(frappe._("Configure the biometric activation date before processing payroll."))
+    start = max(getdate(doc.start_date), getdate(activation))
+    end = getdate(doc.end_date)
+    if start > end:
+        return
+    rows = frappe.get_all(
+        "Discipline Penalty",
+        filters={
+            "employee": doc.employee,
+            "violation_date": ["between", (start, end)],
+            "status": ["!=", "Rejected"],
+        },
+        fields=["name", "status", "penalty_amount"],
+    )
+    unresolved = [
+        row.name
+        for row in rows
+        if row.status not in ("Processed", "Auto Processed")
+        or (
+            row.penalty_amount
+            and not frappe.db.exists(
+                "Additional Salary",
+                {"custom_discipline_penalty": row.name, "docstatus": 1},
+            )
+        )
+    ]
+    if unresolved:
+        message = frappe._("Unresolved discipline deductions (pending or without submitted Additional Salary): {0}").format(
+            ", ".join(unresolved)
+        )
+        if method == "before_submit":
+            frappe.throw(message)
+        elif method == "validate":
+            frappe.msgprint(message, indicator="orange")
